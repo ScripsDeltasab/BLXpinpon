@@ -1,0 +1,818 @@
+-- [[ BlOXCAN AUTO BUY ]]
+-- By: Nuko175 (Modificado) - Version compacta blanco y negro, titulo con tipografia display
+
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+-- Evita duplicados si se ejecuta el script dos veces
+local previousGui = playerGui:FindFirstChild("BlOXCANAutoBuy")
+if previousGui then
+	previousGui:Destroy()
+end
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "BlOXCANAutoBuy"
+screenGui.ResetOnSpawn = false
+screenGui.DisplayOrder = 10
+screenGui.Parent = playerGui
+
+----------------------------------------------------------------
+-- TAMANOS (ventana compacta)
+----------------------------------------------------------------
+local FULL_SIZE = UDim2.new(0, 180, 0, 276)
+local MIN_SIZE = UDim2.new(0, 180, 0, 48)
+local isMinimized = false
+local isAnimatingWindow = false
+
+----------------------------------------------------------------
+-- VENTANA PRINCIPAL (borde blanco y negro animado)
+----------------------------------------------------------------
+local borderFrame = Instance.new("Frame")
+borderFrame.Name = "BorderFrame"
+borderFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+borderFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
+borderFrame.Size = FULL_SIZE
+borderFrame.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+borderFrame.BorderSizePixel = 0
+borderFrame.Active = true
+borderFrame.Parent = screenGui
+
+local borderCorner = Instance.new("UICorner")
+borderCorner.CornerRadius = UDim.new(0, 14)
+borderCorner.Parent = borderFrame
+
+-- Borde: pulsa entre blanco y negro (sin colores)
+local borderStroke = Instance.new("UIStroke")
+borderStroke.Thickness = 2.5
+borderStroke.Color = Color3.fromRGB(255, 255, 255)
+borderStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+borderStroke.Parent = borderFrame
+
+-- Escala de la ventana: empieza en 1 (visible). La animacion de entrada
+-- la baja y la sube, asi la interfaz se ve aunque algo falle mas abajo.
+local windowScale = Instance.new("UIScale")
+windowScale.Scale = 1
+windowScale.Parent = borderFrame
+
+-- ANIMACION DE ENTRADA CON REBOTE (registrada YA, antes de cualquier otra logica)
+task.spawn(function()
+	windowScale.Scale = 0.6
+	borderFrame.Rotation = -4
+	local t1 = TweenService:Create(windowScale, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.12 })
+	t1:Play()
+	TweenService:Create(borderFrame, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Rotation = 0 }):Play()
+	t1.Completed:Connect(function()
+		local t2 = TweenService:Create(windowScale, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), { Scale = 0.95 })
+		t2:Play()
+		t2.Completed:Connect(function()
+			local t3 = TweenService:Create(windowScale, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.03 })
+			t3:Play()
+			t3.Completed:Connect(function()
+				TweenService:Create(windowScale, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+			end)
+		end)
+	end)
+end)
+
+-- Main Frame (fondo NEGRO)
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+mainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
+mainFrame.Size = UDim2.new(1, -5, 1, -5)
+mainFrame.BackgroundColor3 = Color3.fromRGB(8, 8, 8)
+mainFrame.BorderSizePixel = 0
+mainFrame.ClipsDescendants = true
+mainFrame.Parent = borderFrame
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 12)
+corner.Parent = mainFrame
+
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Thickness = 1
+mainStroke.Color = Color3.fromRGB(50, 50, 50)
+mainStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+mainStroke.Parent = mainFrame
+
+----------------------------------------------------------------
+-- FONDO DECORATIVO (degradado oscuro + marca de agua, solo B/N)
+----------------------------------------------------------------
+local bgFrame = Instance.new("Frame")
+bgFrame.Name = "Background"
+bgFrame.Size = UDim2.new(1, 0, 1, 0)
+bgFrame.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+bgFrame.BorderSizePixel = 0
+bgFrame.ZIndex = 1
+bgFrame.Parent = mainFrame
+
+local bgCorner = Instance.new("UICorner")
+bgCorner.CornerRadius = UDim.new(0, 12)
+bgCorner.Parent = bgFrame
+
+local bgGradient = Instance.new("UIGradient")
+bgGradient.Color = ColorSequence.new({
+ColorSequenceKeypoint.new(0, Color3.fromRGB(42, 42, 42)),
+ColorSequenceKeypoint.new(0.55, Color3.fromRGB(13, 13, 13)),
+ColorSequenceKeypoint.new(1, Color3.fromRGB(24, 24, 24)),
+})
+bgGradient.Rotation = 45
+bgGradient.Parent = bgFrame
+
+-- Marca de agua grande y tenue al centro (no estorba los botones)
+local watermark = Instance.new("TextLabel")
+watermark.Name = "Watermark"
+watermark.AnchorPoint = Vector2.new(0.5, 0.5)
+watermark.Position = UDim2.new(0.5, 0, 0.58, 0)
+watermark.Size = UDim2.new(0, 220, 0, 90)
+watermark.BackgroundTransparency = 1
+watermark.Text = "BX"
+watermark.Font = Enum.Font.GothamBlack
+watermark.TextSize = 74
+watermark.TextColor3 = Color3.fromRGB(255, 255, 255)
+watermark.TextTransparency = 0.92
+watermark.Rotation = -14
+watermark.ZIndex = 1
+watermark.Parent = bgFrame
+
+pcall(function()
+watermark.FontFace = Font.fromName("LuckiestGuy")
+end)
+
+-- Linea decorativa bajo el titulo
+local accentLine = Instance.new("Frame")
+accentLine.Name = "AccentLine"
+accentLine.AnchorPoint = Vector2.new(0.5, 0)
+accentLine.Position = UDim2.new(0.5, 0, 0, 45)
+accentLine.Size = UDim2.new(1, -28, 0, 2)
+accentLine.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+accentLine.BackgroundTransparency = 0.78
+accentLine.BorderSizePixel = 0
+accentLine.ZIndex = 2
+accentLine.Parent = mainFrame
+
+local accentCorner = Instance.new("UICorner")
+accentCorner.CornerRadius = UDim.new(0, 1)
+accentCorner.Parent = accentLine
+
+----------------------------------------------------------------
+-- TITULO (tipografia LuckiestGuy - estilo caricatura, opcion 5 elegida)
+-- FontFace: LuckiestGuy (familia oficial de Roblox). Si el executor lo bloquea,
+-- cae a GothamBlack automaticamente.
+----------------------------------------------------------------
+local title = Instance.new("TextLabel")
+title.Name = "Title"
+title.Size = UDim2.new(1, 0, 0, 40)
+title.Position = UDim2.new(0, 0, 0, 4)
+title.Text = "BlOXCAN\nAUTO BUY"
+title.Font = Enum.Font.GothamBlack
+title.TextSize = 20
+title.LineHeight = 0.95
+title.BackgroundTransparency = 1
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+title.TextStrokeTransparency = 0.25
+title.TextXAlignment = Enum.TextXAlignment.Center
+title.TextYAlignment = Enum.TextYAlignment.Top
+title.Active = true
+title.ZIndex = 3
+title.Parent = mainFrame
+
+-- Fuente LuckiestGuy (opcion 5). Si falla, se queda GothamBlack.
+pcall(function()
+	title.FontFace = Font.fromName("LuckiestGuy")
+end)
+
+----------------------------------------------------------------
+-- BOTON MINIMIZAR / MAXIMIZAR
+----------------------------------------------------------------
+local minMaxBtn = Instance.new("TextButton")
+minMaxBtn.Name = "MinMaxButton"
+minMaxBtn.Size = UDim2.new(0, 26, 0, 26)
+minMaxBtn.Position = UDim2.new(1, -34, 0, 8)
+minMaxBtn.BackgroundColor3 = Color3.fromRGB(32, 32, 32)
+minMaxBtn.BorderSizePixel = 0
+minMaxBtn.Text = "-"
+minMaxBtn.Font = Enum.Font.GothamBlack
+minMaxBtn.TextSize = 16
+minMaxBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+minMaxBtn.AutoButtonColor = false
+minMaxBtn.ZIndex = 4
+minMaxBtn.Parent = mainFrame
+
+local minMaxCorner = Instance.new("UICorner")
+minMaxCorner.CornerRadius = UDim.new(0, 8)
+minMaxCorner.Parent = minMaxBtn
+
+local minMaxStroke = Instance.new("UIStroke")
+minMaxStroke.Thickness = 1.5
+minMaxStroke.Color = Color3.fromRGB(255, 255, 255)
+minMaxStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+minMaxStroke.Parent = minMaxBtn
+
+local minMaxScale = Instance.new("UIScale")
+minMaxScale.Scale = 1
+minMaxScale.Parent = minMaxBtn
+
+----------------------------------------------------------------
+-- CONTENIDO (todo lo que se oculta al minimizar)
+----------------------------------------------------------------
+local content = Instance.new("Frame")
+content.Name = "Content"
+content.Size = UDim2.new(1, 0, 1, -46)
+content.Position = UDim2.new(0, 0, 0, 46)
+content.BackgroundTransparency = 1
+content.ClipsDescendants = true
+content.ZIndex = 2
+content.Parent = mainFrame
+
+-- Link de Discord
+local discordLabel = Instance.new("TextLabel")
+discordLabel.Size = UDim2.new(1, 0, 0, 15)
+discordLabel.Position = UDim2.new(0, 0, 0, 0)
+discordLabel.Text = "Discord.gg/bloxcanscripts"
+discordLabel.Font = Enum.Font.GothamMedium
+discordLabel.TextSize = 10
+discordLabel.BackgroundTransparency = 1
+discordLabel.TextColor3 = Color3.fromRGB(150, 150, 150)
+discordLabel.TextXAlignment = Enum.TextXAlignment.Center
+discordLabel.Parent = content
+
+----------------------------------------------------------------
+-- BOTONES (con animacion de rebote al presionarlos)
+----------------------------------------------------------------
+local COLOR_OFF_BG = Color3.fromRGB(32, 32, 32)
+local COLOR_OFF_BG_HOVER = Color3.fromRGB(52, 52, 52)
+local COLOR_ON_BG = Color3.fromRGB(240, 240, 240)
+local COLOR_ON_BG_HOVER = Color3.fromRGB(255, 255, 255)
+local COLOR_OFF_TEXT = Color3.fromRGB(255, 255, 255)
+local COLOR_ON_TEXT = Color3.fromRGB(0, 0, 0)
+
+local function tweenProp(obj, duration, style, direction, props)
+	local t = TweenService:Create(obj, TweenInfo.new(duration, style, direction), props)
+	t:Play()
+	return t
+end
+
+-- Rebote elastico de la escala de un objeto (para botones)
+local function bounceScale(scaleObj, targetScale)
+	scaleObj.Scale = 0.88
+	local t1 = TweenService:Create(scaleObj, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.1 })
+	t1:Play()
+	t1.Completed:Connect(function()
+		TweenService:Create(scaleObj, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = targetScale }):Play()
+	end)
+end
+
+-- Button factory: crea el boton y le pone toda la animacion de presion/hover
+local function createButton(name, posY, offText, onText)
+	local btn = Instance.new("TextButton")
+	btn.Name = name
+	btn.AnchorPoint = Vector2.new(0.5, 0)
+	btn.Size = UDim2.new(0, 148, 0, 32)
+	btn.Position = UDim2.new(0.5, 0, 0, posY)
+	btn.BackgroundColor3 = COLOR_OFF_BG
+	btn.BorderSizePixel = 0
+	btn.Text = offText
+	btn.TextColor3 = COLOR_OFF_TEXT
+	btn.Font = Enum.Font.GothamSemibold
+	btn.TextSize = 12
+	btn.AutoButtonColor = false
+	btn.Parent = content
+
+	local btnCorner = Instance.new("UICorner")
+	btnCorner.CornerRadius = UDim.new(0, 9)
+	btnCorner.Parent = btn
+
+	local btnStroke = Instance.new("UIStroke")
+	btnStroke.Thickness = 1.5
+	btnStroke.Color = Color3.fromRGB(90, 90, 90)
+	btnStroke.Transparency = 0.5
+	btnStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	btnStroke.Parent = btn
+
+	local btnScale = Instance.new("UIScale")
+	btnScale.Scale = 1
+	btnScale.Parent = btn
+
+	local state = {
+		on = false,
+		hovered = false,
+		offText = offText,
+		onText = onText,
+		scale = btnScale,
+		stroke = btnStroke,
+	}
+
+	-- Hover (solo se nota en PC)
+	btn.MouseEnter:Connect(function()
+		state.hovered = true
+		tweenProp(btnScale, 0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Scale = 1.04 })
+		tweenProp(btn, 0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, {
+			BackgroundColor3 = state.on and COLOR_ON_BG_HOVER or COLOR_OFF_BG_HOVER,
+		})
+	end)
+
+	btn.MouseLeave:Connect(function()
+		state.hovered = false
+		tweenProp(btnScale, 0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Scale = 1 })
+		tweenProp(btn, 0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, {
+			BackgroundColor3 = state.on and COLOR_ON_BG or COLOR_OFF_BG,
+		})
+	end)
+
+	-- Al presionar: se encoge rapido...
+	btn.MouseButton1Down:Connect(function()
+		tweenProp(btnScale, 0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Scale = 0.9 })
+	end)
+
+	-- ...y al soltar: rebota con overshoot (efecto "bounce")
+	btn.MouseButton1Up:Connect(function()
+		bounceScale(btnScale, state.hovered and 1.04 or 1)
+	end)
+
+	return btn, state
+end
+
+-- Cambia el aspecto ON/OFF de un boton con una transicion suave + destello del borde
+local function setButtonState(btn, state, isOn)
+	state.on = isOn
+	btn.Text = isOn and state.onText or state.offText
+	tweenProp(btn, 0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, {
+		BackgroundColor3 = isOn and COLOR_ON_BG or COLOR_OFF_BG,
+		TextColor3 = isOn and COLOR_ON_TEXT or COLOR_OFF_TEXT,
+	})
+	tweenProp(state.stroke, 0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, {
+		Color = isOn and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(90, 90, 90),
+		Transparency = isOn and 0 or 0.5,
+		Thickness = isOn and 2 or 1.5,
+	})
+end
+
+-- Botones
+local autoBuyBtn, autoBuyState = createButton("AutoBuyButton", 20, "Auto Buy: OFF", "Auto Buy: ON")
+local anchoredBtn, anchoredState = createButton("AnchoredButton", 59, "Anchored: OFF", "Anchored: ON")
+local autoClickBtn, autoClickState = createButton("AutoClickButton", 98, "Auto Click: OFF", "Auto Click: ON")
+local potatoBtn, potatoState = createButton("PotatoGraphicsButton", 137, "Potato Graphics: OFF", "Potato Graphics: ON")
+
+-- DINERO
+local moneyLabel = Instance.new("TextLabel")
+moneyLabel.Size = UDim2.new(1, 0, 0, 22)
+moneyLabel.Position = UDim2.new(0, 0, 0, 178)
+moneyLabel.Text = "$0"
+moneyLabel.Font = Enum.Font.GothamBold
+moneyLabel.TextSize = 13
+moneyLabel.BackgroundTransparency = 1
+moneyLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+moneyLabel.TextXAlignment = Enum.TextXAlignment.Center
+moneyLabel.Parent = content
+
+local moneyScale = Instance.new("UIScale")
+moneyScale.Scale = 1
+moneyScale.Parent = moneyLabel
+
+-- Contador de FPS en tiempo real
+local fpsLabel = Instance.new("TextLabel")
+fpsLabel.Name = "FPSLabel"
+fpsLabel.Size = UDim2.new(1, 0, 0, 18)
+fpsLabel.Position = UDim2.new(0, 0, 0, 202)
+fpsLabel.Text = "FPS: --"
+fpsLabel.Font = Enum.Font.GothamBold
+fpsLabel.TextSize = 11
+fpsLabel.BackgroundTransparency = 1
+fpsLabel.TextColor3 = Color3.fromRGB(190, 190, 190)
+fpsLabel.TextXAlignment = Enum.TextXAlignment.Center
+fpsLabel.Parent = content
+
+
+----------------------------------------------------------------
+-- DRAGGING (movil y PC, con ligera inclinacion al arrastrar)
+----------------------------------------------------------------
+local dragging = false
+local dragStartPos = nil
+local frameStartPos = nil
+
+title.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragStartPos = input.Position
+		frameStartPos = borderFrame.Position
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if dragging and dragStartPos and frameStartPos and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		local delta = input.Position - dragStartPos
+		borderFrame.Position = UDim2.new(
+			frameStartPos.X.Scale,
+			frameStartPos.X.Offset + delta.X,
+			frameStartPos.Y.Scale,
+			frameStartPos.Y.Offset + delta.Y
+		)
+		-- Ligera inclinacion segun hacia donde arrastras (vuelve a 0 al soltar)
+		borderFrame.Rotation = math.clamp(delta.X * 0.02, -3, 3)
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		if dragging then
+			tweenProp(borderFrame, 0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out, { Rotation = 0 })
+		end
+		dragging = false
+	end
+end)
+
+----------------------------------------------------------------
+-- MINIMIZAR / MAXIMIZAR (con efecto de rebote, sin Wait que bloquee)
+----------------------------------------------------------------
+local function playWindowBounce()
+	local t1 = TweenService:Create(windowScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.06 })
+	t1:Play()
+	t1.Completed:Connect(function()
+		local t2 = TweenService:Create(windowScale, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 0.97 })
+		t2:Play()
+		t2.Completed:Connect(function()
+			TweenService:Create(windowScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		end)
+	end)
+end
+
+minMaxBtn.MouseButton1Down:Connect(function()
+	tweenProp(minMaxScale, 0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { Scale = 0.85 })
+end)
+
+minMaxBtn.MouseEnter:Connect(function()
+	tweenProp(minMaxBtn, 0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { BackgroundColor3 = Color3.fromRGB(52, 52, 52) })
+end)
+
+minMaxBtn.MouseLeave:Connect(function()
+	tweenProp(minMaxBtn, 0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, { BackgroundColor3 = Color3.fromRGB(32, 32, 32) })
+end)
+
+minMaxBtn.MouseButton1Click:Connect(function()
+	bounceScale(minMaxScale, 1)
+	if isAnimatingWindow then
+		return
+	end
+	isAnimatingWindow = true
+	isMinimized = not isMinimized
+
+	local targetSize = isMinimized and MIN_SIZE or FULL_SIZE
+	minMaxBtn.Text = isMinimized and "+" or "-"
+	if not isMinimized then
+		content.Visible = true
+	end
+
+	local t = TweenService:Create(borderFrame, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = targetSize })
+	t:Play()
+	playWindowBounce()
+	t.Completed:Connect(function()
+		if isMinimized then
+			content.Visible = false
+		end
+		isAnimatingWindow = false
+	end)
+end)
+
+----------------------------------------------------------------
+-- LOGICA
+----------------------------------------------------------------
+local autoBuyActive = false
+local anchored = false
+local autoClickActive = false
+
+local potatoGraphicsActive = false
+
+----------------------------------------------------------------
+-- POTATO GRAPHICS
+-- Reduce efectos visuales localmente para mejorar el rendimiento.
+-- Al apagarlo, restaura los valores que tenia cada objeto.
+----------------------------------------------------------------
+local potatoOriginals = {}
+local potatoAnimationConnections = {}
+local potatoStoppedTracks = {}
+
+local function savePotatoProperty(instance, property)
+if not potatoOriginals[instance] then
+potatoOriginals[instance] = {}
+end
+if potatoOriginals[instance][property] == nil then
+local ok, value = pcall(function()
+return instance[property]
+end)
+if ok then
+potatoOriginals[instance][property] = value
+end
+end
+end
+
+local function setPotatoProperty(instance, property, value)
+savePotatoProperty(instance, property)
+pcall(function()
+instance[property] = value
+end)
+end
+
+local function stopAnimatorTracks(animator)
+for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+local data = {
+track = track,
+position = track.TimePosition,
+speed = track.Speed,
+looped = track.Looped,
+weight = math.max(track.WeightCurrent, 0.01),
+}
+table.insert(potatoStoppedTracks, data)
+pcall(function()
+track:Stop(0)
+end)
+end
+end
+
+local function blockAnimator(animator)
+stopAnimatorTracks(animator)
+local connection = animator.AnimationPlayed:Connect(function(track)
+-- Detiene cualquier animacion nueva que intente iniciar mientras Potato esta activo.
+task.defer(function()
+pcall(function()
+track:Stop(0)
+end)
+end)
+end)
+table.insert(potatoAnimationConnections, connection)
+end
+
+local function enablePotatoGraphics()
+local terrain = workspace:FindFirstChildOfClass("Terrain")
+if terrain then
+setPotatoProperty(terrain, "Decoration", false)
+setPotatoProperty(terrain, "WaterReflectance", 0)
+setPotatoProperty(terrain, "WaterWaveSize", 0)
+setPotatoProperty(terrain, "WaterWaveSpeed", 0)
+setPotatoProperty(terrain, "WaterTransparency", 0.65)
+end
+
+-- Congela las animaciones del jugador, NPCs y Brainrots.
+for _, obj in ipairs(game:GetDescendants()) do
+if obj:IsA("Animator") then
+blockAnimator(obj)
+end
+end
+
+-- Modo carton: quita adornos, texturas, sombras, reflejos y efectos.
+for _, obj in ipairs(game:GetDescendants()) do
+if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Smoke") or obj:IsA("Fire") or obj:IsA("Sparkles") then
+setPotatoProperty(obj, "Enabled", false)
+elseif obj:IsA("BloomEffect") or obj:IsA("BlurEffect") or obj:IsA("ColorCorrectionEffect") or obj:IsA("DepthOfFieldEffect") or obj:IsA("SunRaysEffect") then
+setPotatoProperty(obj, "Enabled", false)
+elseif obj:IsA("Atmosphere") then
+setPotatoProperty(obj, "Density", 0)
+setPotatoProperty(obj, "Haze", 0)
+setPotatoProperty(obj, "Glare", 0)
+elseif obj:IsA("Sky") then
+setPotatoProperty(obj, "CelestialBodiesShown", false)
+setPotatoProperty(obj, "StarCount", 0)
+elseif obj:IsA("Decal") or obj:IsA("Texture") then
+-- Oculta imagenes para dejar superficies simples, tipo carton.
+setPotatoProperty(obj, "Transparency", 1)
+elseif obj:IsA("SurfaceAppearance") then
+setPotatoProperty(obj, "AlphaMode", Enum.AlphaMode.Overlay)
+setPotatoProperty(obj, "Color", Color3.fromRGB(170, 170, 170))
+setPotatoProperty(obj, "Metalness", 0)
+setPotatoProperty(obj, "Roughness", 1)
+elseif obj:IsA("SpecialMesh") then
+-- Quita la textura del mesh y conserva solo su forma basica.
+setPotatoProperty(obj, "TextureId", "")
+elseif obj:IsA("MeshPart") then
+setPotatoProperty(obj, "CastShadow", false)
+setPotatoProperty(obj, "Material", Enum.Material.Plastic)
+setPotatoProperty(obj, "Reflectance", 0)
+pcall(function()
+setPotatoProperty(obj, "TextureID", "")
+end)
+pcall(function()
+setPotatoProperty(obj, "RenderFidelity", Enum.RenderFidelity.Performance)
+end)
+elseif obj:IsA("BasePart") then
+setPotatoProperty(obj, "CastShadow", false)
+setPotatoProperty(obj, "Material", Enum.Material.Plastic)
+setPotatoProperty(obj, "Reflectance", 0)
+end
+end
+end
+
+local function disablePotatoGraphics()
+for _, connection in ipairs(potatoAnimationConnections) do
+pcall(function()
+connection:Disconnect()
+end)
+end
+potatoAnimationConnections = {}
+
+-- Reanuda las animaciones que estaban activas antes de Potato Graphics.
+for _, data in ipairs(potatoStoppedTracks) do
+if data.track then
+pcall(function()
+data.track.Looped = data.looped
+data.track:Play(0, data.weight, data.speed)
+data.track.TimePosition = data.position
+end)
+end
+end
+potatoStoppedTracks = {}
+
+for instance, properties in pairs(potatoOriginals) do
+if instance and instance.Parent then
+for property, value in pairs(properties) do
+pcall(function()
+instance[property] = value
+end)
+end
+end
+end
+potatoOriginals = {}
+end
+
+-- Auto Buy
+autoBuyBtn.MouseButton1Click:Connect(function()
+	autoBuyActive = not autoBuyActive
+	setButtonState(autoBuyBtn, autoBuyState, autoBuyActive)
+end)
+
+local lastAutoBuyCheck = 0
+RunService.Stepped:Connect(function()
+	if autoBuyActive then
+		local now = os.clock()
+		if now - lastAutoBuyCheck < 0.08 then
+			return
+		end
+		lastAutoBuyCheck = now
+		for _, prompt in pairs(workspace:GetDescendants()) do
+			if prompt:IsA("ProximityPrompt") then
+				prompt.HoldDuration = 0
+				prompt:InputHoldBegin()
+				prompt:InputHoldEnd()
+			end
+		end
+	end
+end)
+
+-- Anchored
+anchoredBtn.MouseButton1Click:Connect(function()
+	anchored = not anchored
+	setButtonState(anchoredBtn, anchoredState, anchored)
+
+	local char = player.Character
+	if char then
+		for _, part in pairs(char:GetDescendants()) do
+			if part:IsA("BasePart") then
+				part.Anchored = anchored
+			end
+		end
+	end
+end)
+
+-- Auto Click
+autoClickBtn.MouseButton1Click:Connect(function()
+	autoClickActive = not autoClickActive
+	setButtonState(autoClickBtn, autoClickState, autoClickActive)
+end)
+
+-- Potato Graphics: optimiza al activarse y restaura al desactivarse.
+potatoBtn.MouseButton1Click:Connect(function()
+potatoGraphicsActive = not potatoGraphicsActive
+setButtonState(potatoBtn, potatoState, potatoGraphicsActive)
+if potatoGraphicsActive then
+enablePotatoGraphics()
+else
+disablePotatoGraphics()
+end
+end)
+
+-- Funcion para hacer clic en la mesa de ping pong
+local function clickPingPong()
+	for _, obj in pairs(workspace:GetDescendants()) do
+		if obj:IsA("Part") and (obj.Name:lower():find("ping") or obj.Name:lower():find("pong") or obj.Name:lower():find("table")) then
+			local clickable = obj.Parent:FindFirstChild("ClickDetector")
+			if clickable then
+				clickable:Click()
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Auto Click loop
+task.spawn(function()
+	while true do
+		task.wait(0.1)
+		if autoClickActive then
+			if not clickPingPong() then
+				for _, prompt in pairs(workspace:GetDescendants()) do
+					if prompt:IsA("ProximityPrompt") and (prompt.Name:lower():find("ping") or prompt.Name:lower():find("pong")) then
+						prompt.HoldDuration = 0
+						prompt:InputHoldBegin()
+						prompt:InputHoldEnd()
+					end
+				end
+			end
+		end
+	end
+end)
+
+-- FUNCION PARA OBTENER DINERO REAL (protegida con pcall: si falla, la UI sigue viva)
+local function formatNumber(n)
+	local amount = tonumber(n)
+	if not amount then
+		return tostring(n)
+	end
+	local s = tostring(math.floor(amount))
+	local formatted = string.reverse(s):gsub("(%d%d%d)", "%1,")
+	formatted = string.reverse(formatted):gsub("^,", "")
+	return formatted
+end
+
+local lastMoneyText = ""
+local function updateMoney()
+	local ok = pcall(function()
+		local leaderstats = player:FindFirstChild("leaderstats")
+		if leaderstats then
+			local cash = leaderstats:FindFirstChild("Cash") or leaderstats:FindFirstChild("Money") or leaderstats:FindFirstChild("Brainrot") or leaderstats:FindFirstChild("Points")
+			if cash then
+				local newText = "$" .. formatNumber(cash.Value)
+				if newText ~= lastMoneyText then
+					lastMoneyText = newText
+					moneyLabel.Text = newText
+					-- Pequeno pulso cuando cambia el dinero
+					local t1 = TweenService:Create(moneyScale, TweenInfo.new(0.1, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.15 })
+					t1:Play()
+					t1.Completed:Connect(function()
+						TweenService:Create(moneyScale, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+					end)
+				end
+			end
+		end
+	end)
+	return ok
+end
+
+task.spawn(function()
+	updateMoney()
+	while true do
+		task.wait(1)
+		updateMoney()
+	end
+end)
+
+----------------------------------------------------------------
+-- ACTUALIZACION DEL CONTADOR FPS
+----------------------------------------------------------------
+local fpsFrames = 0
+local fpsElapsed = 0
+RunService.RenderStepped:Connect(function(deltaTime)
+fpsFrames = fpsFrames + 1
+fpsElapsed = fpsElapsed + deltaTime
+if fpsElapsed >= 0.5 then
+local currentFPS = math.floor((fpsFrames / fpsElapsed) + 0.5)
+fpsLabel.Text = "FPS: " .. tostring(currentFPS)
+fpsFrames = 0
+fpsElapsed = 0
+end
+end)
+
+----------------------------------------------------------------
+-- EFECTO BLANCO Y NEGRO (solo el borde pulsa; el titulo queda fijo en blanco)
+----------------------------------------------------------------
+task.spawn(function()
+	while screenGui and screenGui.Parent do
+		local t = os.clock()
+		local wave = (math.sin(t * 2.2) + 1) / 2
+		local gray = math.floor(255 * wave)
+
+		borderStroke.Color = Color3.fromRGB(gray, gray, gray)
+		borderStroke.Thickness = 2.2 + wave * 0.9
+		borderStroke.Transparency = 0.15
+
+		minMaxStroke.Color = Color3.fromRGB(255, 255, 255)
+
+		-- El titulo queda fijo en blanco (sin parpadeo)
+
+		task.wait(0.016)
+	end
+end)
+
+-- Notificacion (protegida: si el juego no permite SetCore, no rompe nada)
+pcall(function()
+	game.StarterGui:SetCore("SendNotification", {
+		Title = "BlOXCAN AUTO BUY",
+		Text = "Script cargado correctamente",
+		Duration = 3
+	})
+end)
